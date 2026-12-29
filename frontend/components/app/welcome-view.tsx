@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import Link from 'next/link';
 import { ArrowRight, ChevronDown, ExternalLink, Mic, ShieldCheck } from 'lucide-react';
 import { HeroMarketLedger } from '@/components/app/hero-market-ledger';
 import { ModeBento } from '@/components/app/mode-bento';
@@ -239,12 +240,23 @@ export function WelcomeView({
                 {connectLabel}
               </Button>
               <Button asChild size="lg" variant="outline">
-                <a href="#paper-practice">
-                  Explore paper trading
+                <Link href="/lesson" prefetch={false}>
+                  Try lesson without accounts
                   <ArrowRight aria-hidden="true" />
-                </a>
+                </Link>
               </Button>
             </div>
+            <p className="mt-3 text-sm leading-6 text-[var(--muted-ink)]">
+              Try the fictional English or Hindi practice lesson without a microphone or provider
+              keys. Or{' '}
+              <a
+                href="#paper-practice"
+                className="font-semibold text-[var(--ledger-blue)] underline"
+              >
+                Explore paper trading
+              </a>
+              .
+            </p>
 
             {connectionError && (
               <div

@@ -57,5 +57,21 @@ test('publishes only the approved Markdown files', () => {
     .split('\n')
     .filter(Boolean)
     .sort();
-  assert.deepEqual(tracked, ['README.md', 'RED_TEAM.md']);
+  assert.deepEqual(tracked, ['CONTRIBUTING.md', 'README.md', 'RED_TEAM.md']);
+});
+
+test('the contributor guide offers a genuine key-free test path', () => {
+  const guide = readRepo('CONTRIBUTING.md');
+  for (const required of [
+    'README.md#try-a-lesson-without-accounts',
+    'http://127.0.0.1:3001/lesson',
+    'pnpm install --frozen-lockfile',
+    'node --test tests/*.test.mjs',
+    'synthetic',
+    'AI-assisted contributions are welcome',
+    'No backend worker',
+  ]) {
+    assert.ok(guide.includes(required), `Contributor guide missing: ${required}`);
+  }
+  assert.ok(readRepo('README.md').includes('[CONTRIBUTING.md](CONTRIBUTING.md)'));
 });
