@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/shadcn/utils';
 
 const NAV_ITEMS = [
+  { href: '/lesson', label: 'Lesson (no sign-up)' },
   { href: '/analytics', label: 'Call analytics' },
   { href: '#how-it-works', label: 'How it works' },
   { href: '#topics', label: 'Learning topics' },
@@ -90,7 +91,7 @@ export function SiteNav({ connectLabel, isConnecting, onConnect }: SiteNavProps)
   return (
     <header
       className={cn(
-        'sticky top-0 z-50 border-b border-transparent bg-[rgb(246_242_232/0.9)] backdrop-blur-md transition-colors duration-200 ease-out',
+        'sticky top-0 z-50 flex max-h-dvh flex-col border-b border-transparent bg-[rgb(246_242_232/0.9)] backdrop-blur-md transition-colors duration-200 ease-out',
         (hasScrolled || isOpen) && 'border-[var(--ledger-rule)]'
       )}
     >
@@ -109,7 +110,7 @@ export function SiteNav({ connectLabel, isConnecting, onConnect }: SiteNavProps)
           </span>
         </a>
 
-        <div className="hidden items-center gap-4 lg:flex">
+        <div className="hidden items-center gap-2 lg:flex xl:gap-4">
           {NAV_ITEMS.map((item) => (
             <a
               key={item.href}
@@ -124,7 +125,7 @@ export function SiteNav({ connectLabel, isConnecting, onConnect }: SiteNavProps)
             size="lg"
             disabled={isConnecting}
             onClick={onConnect}
-            className="min-w-48"
+            className="min-w-44 xl:min-w-48"
           >
             {connectLabel}
           </Button>
@@ -154,7 +155,7 @@ export function SiteNav({ connectLabel, isConnecting, onConnect }: SiteNavProps)
           role="dialog"
           aria-modal="true"
           aria-label="Site navigation"
-          className="section-shell border-t border-[var(--soft-rule)] py-4 lg:hidden"
+          className="section-shell overflow-y-auto overscroll-contain border-t border-[var(--soft-rule)] px-2 py-4 lg:hidden"
         >
           <div className="grid gap-1">
             {NAV_ITEMS.map((item) => (

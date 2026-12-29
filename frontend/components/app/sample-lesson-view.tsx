@@ -63,6 +63,7 @@ export function SampleLessonView() {
   const [language, setLanguage] = useState<LessonLanguage>('en');
   const [state, dispatch] = useReducer(lessonProgressReducer, initialLessonProgress);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const feedbackRef = useRef<HTMLDivElement>(null);
   const previousStep = useRef(state.step);
   const cards = sampleLesson[language];
   const content = copy[language];
@@ -75,10 +76,24 @@ export function SampleLessonView() {
     previousStep.current = state.step;
   }, [state.step]);
 
+  useEffect(() => {
+    if (state.choice === null) return;
+    const feedback = feedbackRef.current;
+    if (!feedback) return;
+
+    // Reveal feedback on small screens without scrolling the chosen answer out of view.
+    const overflow = feedback.getBoundingClientRect().bottom - window.innerHeight;
+    if (overflow > 0) {
+      const top = document.activeElement?.getBoundingClientRect().top ?? 0;
+      const distance = Math.min(overflow + 12, top - 8);
+      if (distance > 0) window.scrollBy({ top: distance, behavior: 'instant' });
+    }
+  }, [state.choice]);
+
   return (
     <main
       lang={language}
-      className="hero-paper-pattern min-h-svh bg-[var(--paper)] text-[var(--ledger-ink)]"
+      className="hero-paper-pattern min-h-svh bg-[var(--paper)] text-[var(--ledger-ink)] [&_button:focus-visible]:outline-solid"
     >
       <div className="section-shell flex flex-col gap-6 py-8 sm:gap-8 sm:py-12">
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--ledger-rule)] pb-5">
@@ -213,6 +228,7 @@ export function SampleLessonView() {
                   ))}
                 </fieldset>
                 <div
+                  ref={feedbackRef}
                   role="status"
                   aria-live="polite"
                   aria-atomic="true"
