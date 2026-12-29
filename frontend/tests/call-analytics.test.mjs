@@ -242,6 +242,8 @@ test('analytics route and responsive dashboard expose the Day 8 contract', () =>
   assert.match(dashboard, /setInterval/);
   assert.match(dashboard, /Recent calls/);
   assert.match(dashboard, /No phone numbers, participant identities or transcripts/);
+  assert.match(dashboard, /import Link from ['"]next\/link['"]/);
+  assert.match(dashboard, /<Link\s+href="\/"[^>]*>[\s\S]*?Back to FinEd Saathi\s*<\/Link>/);
   assert.match(page, /CallAnalyticsDashboard/);
   assert.match(nav, /href:\s*['"]\/analytics['"]/);
 });

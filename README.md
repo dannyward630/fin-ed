@@ -231,6 +231,8 @@ uv run pytest tests/test_agent.py -q
 
 The current deterministic security evidence is recorded in [RED_TEAM.md](RED_TEAM.md).
 
+GitHub Actions runs the deterministic checks from the repository root with the appropriate backend or frontend working directory. The provider-backed evaluation is deliberately excluded from CI and should be run separately with authorized credentials.
+
 ## Troubleshooting
 
 - Worker exits on startup: verify all six required backend keys and that both apps use the same LiveKit Cloud project.
@@ -272,4 +274,6 @@ fin-ed/
 
 ## License
 
-MIT
+The application source is distributed under the [MIT License](LICENSE). Retain the original Murf copyright notice and the LiveKit notices in [backend/LICENSE](backend/LICENSE) and [frontend/LICENSE](frontend/LICENSE).
+
+The bundled Commit Mono fonts are separately licensed under the [SIL Open Font License 1.1](licenses/CommitMono-OFL.txt). See the [Commit Mono upstream project](https://github.com/eigilnikolajsen/commit-mono) for provenance. Third-party marks and other bundled assets are not automatically relicensed by the application’s MIT license.
