@@ -10,10 +10,10 @@ const read = (file) => readFileSync(join(root, file), 'utf8');
 const compiled = ts.transpileModule(read('lib/sample-lesson.ts'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-const module = { exports: {} };
-new Function('module', 'exports', compiled)(module, module.exports);
+const lessonModule = { exports: {} };
+new Function('module', 'exports', compiled)(lessonModule, lessonModule.exports);
 const { initialLessonProgress, lessonProgressReducer, lessonLanguages, sampleLesson } =
-  module.exports;
+  lessonModule.exports;
 
 const choose = (state, choice) => lessonProgressReducer(state, { type: 'choose', choice });
 const next = (state) => lessonProgressReducer(state, { type: 'next' });
@@ -93,4 +93,15 @@ test('practice route is independent of voice and remote metadata configuration',
   assert.match(view, /aria-live="polite"/);
   assert.match(view, /<progress\s+aria-labelledby=/);
   assert.match(view, /lang=\{language\}/);
+});
+
+test('desktop and mobile navigation lead with the account-free lesson', () => {
+  const nav = read('components/app/site-nav.tsx');
+  assert.match(
+    nav,
+    /const NAV_ITEMS = \[\s*\{ href: '\/lesson', label: 'Lesson \(no sign-up\)' \}/
+  );
+  assert.equal(nav.match(/NAV_ITEMS\.map\(/g)?.length, 2);
+  assert.match(nav, /<header[\s\S]*?max-h-dvh/);
+  assert.match(nav, /id="mobile-menu"[\s\S]*?overflow-y-auto/);
 });
