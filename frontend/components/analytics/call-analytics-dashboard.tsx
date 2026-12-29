@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { ArrowLeft, CheckCircle2, CircleX, RefreshCw, ShieldCheck } from 'lucide-react';
 import { Reveal } from '@/components/app/reveal';
 import { useAnimatedNumber } from '@/hooks/use-animated-number';
@@ -106,10 +107,10 @@ export function CallAnalyticsDashboard() {
     <main className="hero-paper-pattern min-h-svh pb-16">
       <header className="border-b border-[var(--ledger-rule)] bg-[rgb(246_242_232/0.92)] backdrop-blur-md">
         <div className="section-shell flex min-h-18 items-center justify-between gap-4">
-          <a href="/" className="flex items-center gap-3 font-semibold text-[var(--ledger-ink)]">
+          <Link href="/" className="flex items-center gap-3 font-semibold text-[var(--ledger-ink)]">
             <ArrowLeft aria-hidden="true" className="size-4" />
             Back to FinEd Saathi
-          </a>
+          </Link>
           <div
             className="flex items-center gap-2 text-sm text-[var(--muted-ink)]"
             aria-live="polite"
