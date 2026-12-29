@@ -1,27 +1,31 @@
 import type { Metadata, Viewport } from 'next';
-import { IBM_Plex_Mono, Manrope, Source_Sans_3 } from 'next/font/google';
-import { headers } from 'next/headers';
-import { getAppConfig } from '@/lib/utils';
+import localFont from 'next/font/local';
+import { APP_CONFIG_DEFAULTS } from '@/app-config';
 import '@/styles/globals.css';
 
-const manrope = Manrope({
+const manrope = localFont({
+  src: '../fonts/Manrope-wght.ttf',
   variable: '--font-manrope',
-  subsets: ['latin'],
-  weight: ['600', '700'],
+  weight: '600 700',
+  display: 'swap',
 });
 
-const sourceSans = Source_Sans_3({
+const sourceSans = localFont({
+  src: '../fonts/SourceSans3-wght.ttf',
   variable: '--font-source-sans-3',
-  subsets: ['latin'],
-  weight: ['400', '600'],
+  weight: '400 600',
   display: 'swap',
 });
 
-const ibmPlexMono = IBM_Plex_Mono({
+const ibmPlexMono = localFont({
+  src: [
+    { path: '../fonts/IBMPlexMono-Regular.ttf', weight: '400', style: 'normal' },
+    { path: '../fonts/IBMPlexMono-Medium.ttf', weight: '500', style: 'normal' },
+  ],
   variable: '--font-ibm-plex-mono',
-  subsets: ['latin'],
-  weight: ['400', '500'],
   display: 'swap',
+  adjustFontFallback: false,
+  fallback: ['monospace'],
 });
 
 export const viewport: Viewport = {
@@ -29,21 +33,16 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export async function generateMetadata(): Promise<Metadata> {
-  const hdrs = await headers();
-  const appConfig = await getAppConfig(hdrs);
-
-  return {
-    title: appConfig.pageTitle,
-    description: appConfig.pageDescription,
-    openGraph: {
-      title: appConfig.pageTitle,
-      description: appConfig.pageDescription,
-      type: 'website',
-      locale: 'en_IN',
-    },
-  };
-}
+export const metadata: Metadata = {
+  title: APP_CONFIG_DEFAULTS.pageTitle,
+  description: APP_CONFIG_DEFAULTS.pageDescription,
+  openGraph: {
+    title: APP_CONFIG_DEFAULTS.pageTitle,
+    description: APP_CONFIG_DEFAULTS.pageDescription,
+    type: 'website',
+    locale: 'en_IN',
+  },
+};
 
 interface RootLayoutProps {
   children: React.ReactNode;
@@ -55,10 +54,6 @@ export default function RootLayout({ children }: RootLayoutProps) {
       lang="en-IN"
       className={`${manrope.variable} ${sourceSans.variable} ${ibmPlexMono.variable}`}
     >
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-      </head>
       <body>{children}</body>
     </html>
   );

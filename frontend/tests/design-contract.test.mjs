@@ -2,6 +2,7 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as jsxRuntime from 'react/jsx-runtime';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -194,23 +195,63 @@ test('publishes the FinEd Saathi identity, viewport, and Ledger typography', () 
   includesAll(config, ['FinEd Saathi', 'Indian market'], 'missing FinEd identity');
   includesAll(
     layout,
-    [
-      "width: 'device-width'",
-      'initialScale: 1',
-      'lang="en-IN"',
-      "locale: 'en_IN'",
-      'preconnect',
-      'fonts.googleapis.com',
-      'fonts.gstatic.com',
-    ],
+    ["width: 'device-width'", 'initialScale: 1', 'lang="en-IN"', "locale: 'en_IN'"],
     'missing viewport or font setup'
   );
-  includesAll(layout, ['Manrope', 'Source_Sans_3', 'IBM_Plex_Mono'], 'missing font family');
+  includesAll(
+    layout,
+    [
+      "from 'next/font/local'",
+      'Manrope-wght.ttf',
+      'SourceSans3-wght.ttf',
+      'IBMPlexMono-Regular.ttf',
+      'IBMPlexMono-Medium.ttf',
+      "weight: '600 700'",
+      "weight: '400 600'",
+      "weight: '400'",
+      "weight: '500'",
+    ],
+    'missing locally bundled font family or weight'
+  );
+  assert.ok(!layout.includes('next/font/google'), 'production build must not fetch Google Fonts');
+  assert.ok(
+    !layout.includes('rel="preconnect"'),
+    'next/font self-hosts fonts; avoid browser preconnect to third-party font hosts'
+  );
   includesAll(
     styles.toUpperCase(),
     ['#F6F2E8', '#FFFCF5', '#15233B', '#174EA6', '#1F6B4F', '#A13D35'],
     'missing Ledger palette'
   );
+});
+
+test('bundles the exact upstream OFL font bytes and notices', () => {
+  const expectedFonts = new Map([
+    ['fonts/Manrope-wght.ttf', '3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6'],
+    [
+      'fonts/SourceSans3-wght.ttf',
+      '042fe2cc0b933e328410d7acbd0aa6a1873dca5aef81875f4bc214b08825c7b9',
+    ],
+    [
+      'fonts/IBMPlexMono-Regular.ttf',
+      '6a3412f058c7d8dfd9170c41e85ade48e5156ecb89356110ca57a0a27734af46',
+    ],
+    [
+      'fonts/IBMPlexMono-Medium.ttf',
+      'a9b4c49bb299e05b5f6c481e7fb5e78943d2793249a0c8874ab574a2d1ea6755',
+    ],
+  ]);
+  for (const [path, sha256] of expectedFonts) {
+    const bytes = readBytes(path);
+    assert.equal(bytes.subarray(0, 4).toString('hex'), '00010000', `${path} must be TrueType`);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256);
+  }
+  for (const notice of ['Manrope-OFL.txt', 'SourceSans3-OFL.txt', 'IBMPlexMono-OFL.txt']) {
+    const license = readRepo(`licenses/${notice}`);
+    assert.ok(license.includes('SIL Open Font License, Version 1.1'));
+    assert.ok(license.includes('Copyright'));
+    assert.ok(readRepo('README.md').includes(notice));
+  }
 });
 
 test('renders the voice-learning and paper-practice landing narrative', () => {

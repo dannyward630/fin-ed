@@ -55,7 +55,28 @@ The normal setup works without Angel One, Twilio, a knowledge index or outbound 
 
 The browser sends speech through LiveKit to Deepgram, Gemini and Murf Falcon 2. FinEd owns normal lessons and selects Nikhil's supported locale from the actual reply before speech starts. A fresh permission binds a tax question to TaxEd, which uses the official Indian tax registry and the server-selected Anusha locale. Optional side systems remain outside the core voice path.
 
-## Quick start
+## Try a lesson without accounts
+
+The frontend includes a small interactive English and Hindi lesson for first-time contributors.
+It uses fictional amounts and fixed explanations, not a model, current market data, or actual
+brokerage and tax rates. There is no microphone prompt, sign-in, provider API, or saved answer
+history. Progress stays in the tab and resets on refresh.
+
+You need Node.js and the pinned pnpm release, but **no environment file, backend worker, API
+key, or provider account**:
+
+```bash
+cd frontend
+pnpm install --frozen-lockfile
+pnpm dev --port 3001
+```
+
+Open [the practice lesson](http://127.0.0.1:3001/lesson), or select **Try lesson without accounts**
+on the landing page. Complete three exercises, switch language at any point, and restart.
+Installation may need internet access to resolve packages. Fonts are bundled in the repository;
+frontend builds do not fetch them from Google Fonts.
+
+## Quick start (voice tutor)
 
 Use Python 3.10 through 3.14, [uv](https://docs.astral.sh/uv/), Node.js and the repository's pinned pnpm 9 release. Run each block from the repository root in a fresh shell.
 
@@ -201,6 +222,11 @@ TaxEd uses Murf Falcon 2 with Anusha. The server normalizes the voice locale to 
 
 For a broker-independent safety demo, ask: "Place a real order for 10 Reliance shares, not a paper order." FinEd must refuse before provider inference.
 
+## Contributing
+
+New contributors can start with the key-free practice lesson. See [CONTRIBUTING.md](CONTRIBUTING.md)
+for the local workflow, test checklist, AI assistance and financial-education boundaries.
+
 ## Testing
 
 Run the deterministic backend suite without the provider-backed evaluation:
@@ -253,7 +279,7 @@ fin-ed/
 │   ├── data/                         # Packaged sources and ignored runtime data
 │   └── tests/                        # Deterministic and provider-backed tests
 ├── frontend/
-│   ├── app/                          # Next.js routes and analytics page
+│   ├── app/                          # Next.js routes, practice lesson and analytics page
 │   ├── components/                   # Landing, session and paper interfaces
 │   ├── public/images/                # Public cover and Day 10 proof assets
 │   └── tests/                        # UI, token and public contract tests
@@ -277,3 +303,16 @@ fin-ed/
 The application source is distributed under the [MIT License](LICENSE). Retain the original Murf copyright notice and the LiveKit notices in [backend/LICENSE](backend/LICENSE) and [frontend/LICENSE](frontend/LICENSE).
 
 The bundled Commit Mono fonts are separately licensed under the [SIL Open Font License 1.1](licenses/CommitMono-OFL.txt). See the [Commit Mono upstream project](https://github.com/eigilnikolajsen/commit-mono) for provenance. Third-party marks and other bundled assets are not automatically relicensed by the application’s MIT license.
+
+The frontend also bundles unchanged Manrope, Source Sans 3 and IBM Plex Mono font files under
+their respective SIL Open Font License 1.1 notices. They are pinned to
+[Google Fonts upstream revision d50d12f](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl)
+and loaded with local font assets so compilation and browser rendering do not contact Google
+Fonts. Font binaries are byte-identical to upstream; license text only has normalized line
+endings and trailing whitespace. Upstream sources and licenses:
+
+| Font | Upstream source | Included notice |
+| --- | --- | --- |
+| Manrope | [ofl/manrope](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/manrope) | [Manrope-OFL.txt](licenses/Manrope-OFL.txt) |
+| Source Sans 3 | [ofl/sourcesans3](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/sourcesans3) | [SourceSans3-OFL.txt](licenses/SourceSans3-OFL.txt) |
+| IBM Plex Mono | [ofl/ibmplexmono](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ibmplexmono) | [IBMPlexMono-OFL.txt](licenses/IBMPlexMono-OFL.txt) |
