@@ -105,3 +105,11 @@ test('desktop and mobile navigation lead with the account-free lesson', () => {
   assert.match(nav, /<header[\s\S]*?max-h-dvh/);
   assert.match(nav, /id="mobile-menu"[\s\S]*?overflow-y-auto/);
 });
+
+test('solving a card keeps only the chosen answer in the tab order before Next', () => {
+  const view = read('components/app/sample-lesson-view.tsx');
+  const choiceButton = view.match(/<button\s+key=\{index\}[\s\S]*?<\/button>/)?.[0];
+  assert.ok(choiceButton);
+  assert.match(choiceButton, /aria-disabled=\{solved\}/);
+  assert.match(choiceButton, /tabIndex=\{solved && state\.choice !== index \? -1 : 0\}/);
+});

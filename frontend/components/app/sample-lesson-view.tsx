@@ -208,6 +208,7 @@ export function SampleLessonView() {
                       type="button"
                       aria-pressed={state.choice === index}
                       aria-disabled={solved}
+                      tabIndex={solved && state.choice !== index ? -1 : 0}
                       onClick={() => dispatch({ type: 'choose', choice: index })}
                       className={cn(
                         'flex min-h-12 w-full items-start gap-3 rounded-[10px] border border-[var(--ledger-rule)] p-3 text-left leading-relaxed hover:border-[var(--ledger-blue)] focus-visible:outline',
