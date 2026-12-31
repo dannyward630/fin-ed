@@ -113,3 +113,35 @@ test('solving a card keeps only the chosen answer in the tab order before Next',
   assert.match(choiceButton, /aria-disabled=\{solved\}/);
   assert.match(choiceButton, /tabIndex=\{solved && state\.choice !== index \? -1 : 0\}/);
 });
+
+test('each wrong choice keeps its own hint across language changes and retries', () => {
+  const expected = [
+    [[/price alone/i, /सिर्फ़ कीमत/], null, [/discount/i, /छूट/]],
+    [null, [/several businesses/i, /कई कारोबार/], [/one business/i, /एक ही कारोबार/]],
+    [[/change again/i, /फिर बदल/], [/sale/i, /बेचा/], null],
+  ];
+  let state = initialLessonProgress;
+  for (const [step, choices] of expected.entries()) {
+    const correct = sampleLesson.en[step].correct;
+    for (const [choice, patterns] of choices.entries()) {
+      if (choice !== correct) state = choose(state, choice);
+      for (const [index, language] of lessonLanguages.entries()) {
+        const card = sampleLesson[language][step];
+        if (choice === correct) {
+          assert.equal(card.hints[correct], null);
+          continue;
+        }
+        assert.deepEqual(state, { step, choice });
+        const hint = card.hints[state.choice];
+        assert.match(hint, patterns[index]);
+        assert.ok(!hint.includes(card.choices[correct]));
+        assert.equal(next(state), state);
+      }
+    }
+    state = choose(state, correct);
+    assert.equal(choose(state, (correct + 1) % 3), state);
+    state = next(state);
+  }
+  assert.deepEqual(state, { step: 3, choice: null });
+  assert.deepEqual(lessonProgressReducer(state, { type: 'reset' }), initialLessonProgress);
+});

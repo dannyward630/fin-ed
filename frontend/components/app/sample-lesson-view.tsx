@@ -245,7 +245,9 @@ export function SampleLessonView() {
                       )}
                     >
                       <p className="font-semibold">{solved ? content.correct : content.retry}</p>
-                      {solved && <p className="mt-1 leading-relaxed">{card.feedback}</p>}
+                      <p className="mt-1 leading-relaxed">
+                        {solved ? card.feedback : card.hints[state.choice]}
+                      </p>
                     </div>
                   )}
                 </div>
