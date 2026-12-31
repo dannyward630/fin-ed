@@ -80,7 +80,7 @@ export function CallAnalyticsDashboard() {
   const pending = useRef<AbortController | null>(null);
 
   const refresh = useCallback(async () => {
-    if (pending.current) return;
+    pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
     const timeout = setTimeout(() => controller.abort(), 15_000);
@@ -104,7 +104,10 @@ export function CallAnalyticsDashboard() {
 
   useEffect(() => {
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 5_000);
+    // A manual refresh supersedes an older request. Polling lets a slow one finish.
+    const timer = window.setInterval(() => {
+      if (!pending.current) void refresh();
+    }, 5_000);
     return () => {
       window.clearInterval(timer);
       pending.current?.abort();

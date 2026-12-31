@@ -261,7 +261,7 @@ function dashboard() {
     },
   }).outputText;
   const state = [];
-  let cursor, refresh, respond;
+  let cursor, refresh, effect, poll;
   function useState(initial) {
     const index = cursor++;
     if (index === state.length) state.push(initial);
@@ -276,7 +276,9 @@ function dashboard() {
     react: {
       useState,
       useRef: (current) => useState({ current })[0],
-      useEffect: () => {},
+      useEffect: (fn) => {
+        effect = fn;
+      },
       useCallback: (fn) => (refresh = fn),
     },
     'next/link': { default: 'a' },
@@ -286,39 +288,93 @@ function dashboard() {
     '@/lib/shadcn/utils': { cn: () => '' },
   };
   const exports = {};
-  const request = () =>
-    new Promise((resolve) => {
-      respond = resolve;
+  const requests = [];
+  const request = (_, options) =>
+    new Promise((resolve, reject) => {
+      // Deliberately ignore cancellation to exercise completions after abort.
+      requests.push({
+        signal: options.signal,
+        reject,
+        reply: (body) => resolve({ ok: body !== null, json: async () => body }),
+      });
     });
-  new Function('require', 'exports', 'fetch', output)(
+  const timers = {
+    setInterval(fn, delay) {
+      assert.equal(delay, 5000);
+      poll = fn;
+      return 1;
+    },
+    clearInterval(id) {
+      assert.equal(id, 1);
+      poll = undefined;
+    },
+  };
+  new Function('require', 'exports', 'fetch', 'window', output)(
     (id) => modules[id] ?? require(id),
     exports,
-    request
+    request,
+    timers
   );
   const render = () => {
     cursor = 0;
     return require('react-dom/server').renderToStaticMarkup(exports.CallAnalyticsDashboard());
   };
   render();
-  return {
-    render,
-    start: () => refresh(),
-    reply: (body) => respond({ ok: body !== null, json: async () => body }),
-  };
+  const unmount = effect();
+  return { render, requests, unmount, refresh: () => refresh(), poll: () => poll?.() };
 }
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+for (const late of ['success', 'failure']) {
+  test(`a late ${late} cannot replace the newer manual refresh`, async () => {
+    const page = dashboard();
+    const [older] = page.requests;
+    const next = page.refresh();
+    assert.equal(older.signal.aborted, true);
+    page.poll();
+    assert.equal(page.requests.length, 2);
+    page.requests[1].reply(validSummary({ success_definition: 'Newer snapshot' }));
+    await next;
+    if (late === 'success') older.reply(validSummary({ success_definition: 'Older snapshot' }));
+    else older.reject(new Error('late failure'));
+    await settle();
+    assert.match(page.render(), /Newer snapshot/);
+    assert.match(page.render(), /Live call data/);
+    page.unmount();
+  });
+}
+
+test('polling recovers after a current error and stops on unmount', async () => {
+  const page = dashboard();
+  page.requests[0].reject(new Error('offline'));
+  await settle();
+  assert.match(page.render(), /Data temporarily unavailable/);
+  page.poll();
+  page.requests[1].reply(validSummary());
+  await settle();
+  assert.match(page.render(), /Live call data/);
+  page.poll();
+  page.unmount();
+  page.requests[2].reject(new Error('late failure'));
+  await settle();
+  assert.match(page.render(), /Live call data/);
+  assert.equal(page.requests[2].signal.aborted, true);
+  page.poll();
+  assert.equal(page.requests.length, 3);
+});
 
 test('waiting and failed initial requests do not invent an empty snapshot', async () => {
   const page = dashboard();
-  const pending = page.start();
   assert.match(page.render(), /aria-busy="true"/);
   assert.doesNotMatch(page.render(), /<article|No ended calls yet/);
-  page.reply(null);
-  await pending;
+  page.requests[0].reply(null);
+  await settle();
   assert.match(page.render(), /Retry/);
   assert.doesNotMatch(page.render(), /<article|No ended calls yet/);
-  const retry = page.start();
+  const retry = page.refresh();
   const totals = Object.fromEntries(Object.keys(validSummary().totals).map((key) => [key, 0]));
-  page.reply(validSummary({ totals, recent_calls: [] }));
+  page.requests[1].reply(validSummary({ totals, recent_calls: [] }));
   await retry;
   assert.match(page.render(), /No ended calls yet/);
   assert.equal(page.render().match(/<article/g)?.length, 8);
@@ -327,18 +383,17 @@ test('waiting and failed initial requests do not invent an empty snapshot', asyn
 
 test('a failed refresh preserves the last valid snapshot until recovery', async () => {
   const page = dashboard();
-  const first = page.start();
-  page.reply(validSummary());
-  await first;
-  const second = page.start();
-  page.reply({ invalid: true });
+  page.requests[0].reply(validSummary());
+  await settle();
+  const second = page.refresh();
+  page.requests[1].reply({ invalid: true });
   await second;
   assert.match(page.render(), /Stale data/);
   assert.match(page.render(), /Last successful refresh/);
   assert.match(page.render(), /class="sr-only">2</);
   assert.match(page.render(), /CALL-A1B2/);
-  const retry = page.start();
-  page.reply(validSummary());
+  const retry = page.refresh();
+  page.requests[2].reply(validSummary());
   await retry;
   assert.match(page.render(), /Live call data/);
   assert.doesNotMatch(page.render(), /Stale data/);
