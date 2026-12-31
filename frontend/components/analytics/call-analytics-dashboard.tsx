@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, CheckCircle2, CircleX, RefreshCw, ShieldCheck } from 'lucide-react';
 import { Reveal } from '@/components/app/reveal';
@@ -75,21 +75,42 @@ export function CallAnalyticsDashboard() {
   const [summary, setSummary] = useState<CallAnalyticsSummary | null>(null);
   const [status, setStatus] = useState<'loading' | 'live' | 'unavailable'>('loading');
 
+  const pending = useRef<AbortController | null>(null);
+
   const refresh = useCallback(async () => {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
-      const response = await fetch('/api/analytics', { cache: 'no-store' });
+      const response = await fetch('/api/analytics', {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
       if (!response.ok) throw new Error('Analytics request failed');
-      setSummary(decodeCallAnalyticsSummary(await response.json()));
+      const summary = decodeCallAnalyticsSummary(await response.json());
+      if (pending.current !== controller) return;
+      setSummary(summary);
       setStatus('live');
     } catch {
-      setStatus('unavailable');
+      if (pending.current === controller) setStatus('unavailable');
+    } finally {
+      clearTimeout(timeout);
+      if (pending.current === controller) pending.current = null;
     }
   }, []);
 
   useEffect(() => {
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 5_000);
-    return () => window.clearInterval(timer);
+    // A manual refresh supersedes an older request. Polling lets a slow one finish.
+    const timer = window.setInterval(() => {
+      if (!pending.current) void refresh();
+    }, 5_000);
+    return () => {
+      window.clearInterval(timer);
+      pending.current?.abort();
+      pending.current = null;
+    };
   }, [refresh]);
 
   const totals = summary?.totals ?? {

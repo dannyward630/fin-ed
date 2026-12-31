@@ -247,3 +247,119 @@ test('analytics route and responsive dashboard expose the Day 8 contract', () =>
   assert.match(page, /CallAnalyticsDashboard/);
   assert.match(nav, /href:\s*['"]\/analytics['"]/);
 });
+
+// Render the dashboard against a deferred, local fetch. Only the page's hook
+// state is simulated; the decoder and rendered metric markup are real.
+function dashboard() {
+  const path = join(frontendRoot, 'components/analytics/call-analytics-dashboard.tsx');
+  const output = ts.transpileModule(readFileSync(path, 'utf8'), {
+    fileName: path,
+    compilerOptions: {
+      jsx: ts.JsxEmit.ReactJSX,
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+  const state = [];
+  let cursor, refresh, effect, poll;
+  function useState(initial) {
+    const index = cursor++;
+    if (index === state.length) state.push(initial);
+    return [
+      state[index],
+      (value) => {
+        state[index] = value;
+      },
+    ];
+  }
+  const modules = {
+    react: {
+      useState,
+      useRef: (current) => useState({ current })[0],
+      useEffect: (fn) => {
+        effect = fn;
+      },
+      useCallback: (fn) => (refresh = fn),
+    },
+    'next/link': { default: 'a' },
+    '@/components/app/reveal': { Reveal: 'div' },
+    '@/hooks/use-animated-number': { useAnimatedNumber: (value) => value },
+    '@/lib/call-analytics': { decodeCallAnalyticsSummary },
+    '@/lib/shadcn/utils': { cn: () => '' },
+  };
+  const exports = {};
+  const requests = [];
+  const request = (_, options) =>
+    new Promise((resolve, reject) => {
+      // Deliberately ignore cancellation to exercise completions after abort.
+      requests.push({
+        signal: options.signal,
+        reject,
+        reply: (body) => resolve({ ok: true, json: async () => body }),
+      });
+    });
+  const timers = {
+    setInterval(fn, delay) {
+      assert.equal(delay, 5000);
+      poll = fn;
+      return 1;
+    },
+    clearInterval(id) {
+      assert.equal(id, 1);
+      poll = undefined;
+    },
+  };
+  new Function('require', 'exports', 'fetch', 'window', output)(
+    (id) => modules[id] ?? require(id),
+    exports,
+    request,
+    timers
+  );
+  const render = () => {
+    cursor = 0;
+    return require('react-dom/server').renderToStaticMarkup(exports.CallAnalyticsDashboard());
+  };
+  render();
+  const unmount = effect();
+  return { render, requests, unmount, refresh: () => refresh(), poll: () => poll?.() };
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+for (const late of ['success', 'failure']) {
+  test(`a late ${late} cannot replace the newer manual refresh`, async () => {
+    const page = dashboard();
+    const [older] = page.requests;
+    const next = page.refresh();
+    assert.equal(older.signal.aborted, true);
+    page.poll();
+    assert.equal(page.requests.length, 2);
+    page.requests[1].reply(validSummary({ success_definition: 'Newer snapshot' }));
+    await next;
+    if (late === 'success') older.reply(validSummary({ success_definition: 'Older snapshot' }));
+    else older.reject(new Error('late failure'));
+    await settle();
+    assert.match(page.render(), /Newer snapshot/);
+    assert.match(page.render(), /Live call data/);
+    page.unmount();
+  });
+}
+
+test('polling recovers after a current error and stops on unmount', async () => {
+  const page = dashboard();
+  page.requests[0].reject(new Error('offline'));
+  await settle();
+  assert.match(page.render(), /Data temporarily unavailable/);
+  page.poll();
+  page.requests[1].reply(validSummary());
+  await settle();
+  assert.match(page.render(), /Live call data/);
+  page.poll();
+  page.unmount();
+  page.requests[2].reject(new Error('late failure'));
+  await settle();
+  assert.match(page.render(), /Live call data/);
+  assert.equal(page.requests[2].signal.aborted, true);
+  page.poll();
+  assert.equal(page.requests.length, 3);
+});
