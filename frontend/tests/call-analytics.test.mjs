@@ -247,3 +247,132 @@ test('analytics route and responsive dashboard expose the Day 8 contract', () =>
   assert.match(page, /CallAnalyticsDashboard/);
   assert.match(nav, /href:\s*['"]\/analytics['"]/);
 });
+
+// Render the dashboard against a deferred, local fetch. Only the page's hook
+// state is simulated; the decoder and rendered metric markup are real.
+function dashboard() {
+  const path = join(frontendRoot, 'components/analytics/call-analytics-dashboard.tsx');
+  const output = ts.transpileModule(readFileSync(path, 'utf8'), {
+    fileName: path,
+    compilerOptions: {
+      jsx: ts.JsxEmit.ReactJSX,
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+  const state = [];
+  let cursor, refresh, respond;
+  function useState(initial) {
+    const index = cursor++;
+    if (index === state.length) state.push(initial);
+    return [
+      state[index],
+      (value) => {
+        state[index] = value;
+      },
+    ];
+  }
+  const modules = {
+    react: {
+      useState,
+      useRef: (current) => useState({ current })[0],
+      useEffect: () => {},
+      useCallback: (fn) => (refresh = fn),
+    },
+    'next/link': { default: 'a' },
+    '@/components/app/reveal': { Reveal: 'div' },
+    '@/hooks/use-animated-number': { useAnimatedNumber: (value) => value },
+    '@/lib/call-analytics': { decodeCallAnalyticsSummary },
+    '@/lib/shadcn/utils': { cn: () => '' },
+  };
+  const exports = {};
+  const request = () =>
+    new Promise((resolve) => {
+      respond = resolve;
+    });
+  new Function('require', 'exports', 'fetch', output)(
+    (id) => modules[id] ?? require(id),
+    exports,
+    request
+  );
+  const render = () => {
+    cursor = 0;
+    return require('react-dom/server').renderToStaticMarkup(exports.CallAnalyticsDashboard());
+  };
+  render();
+  return {
+    render,
+    start: () => refresh(),
+    reply: (body) => respond({ ok: body !== null, json: async () => body }),
+  };
+}
+
+test('waiting and failed initial requests do not invent an empty snapshot', async () => {
+  const page = dashboard();
+  const pending = page.start();
+  assert.match(page.render(), /aria-busy="true"/);
+  assert.doesNotMatch(page.render(), /<article|No ended calls yet/);
+  page.reply(null);
+  await pending;
+  assert.match(page.render(), /Retry/);
+  assert.doesNotMatch(page.render(), /<article|No ended calls yet/);
+  const retry = page.start();
+  const totals = Object.fromEntries(Object.keys(validSummary().totals).map((key) => [key, 0]));
+  page.reply(validSummary({ totals, recent_calls: [] }));
+  await retry;
+  assert.match(page.render(), /No ended calls yet/);
+  assert.equal(page.render().match(/<article/g)?.length, 8);
+  assert.match(page.render(), /class="sr-only">0</);
+});
+
+test('a failed refresh preserves the last valid snapshot until recovery', async () => {
+  const page = dashboard();
+  const first = page.start();
+  page.reply(validSummary());
+  await first;
+  const second = page.start();
+  page.reply({ invalid: true });
+  await second;
+  assert.match(page.render(), /Stale data/);
+  assert.match(page.render(), /Last successful refresh/);
+  assert.match(page.render(), /class="sr-only">2</);
+  assert.match(page.render(), /CALL-A1B2/);
+  const retry = page.start();
+  page.reply(validSummary());
+  await retry;
+  assert.match(page.render(), /Live call data/);
+  assert.doesNotMatch(page.render(), /Stale data/);
+});
+
+test('analytics route distinguishes unavailable files from valid empty snapshots', async () => {
+  const path = join(frontendRoot, 'app/api/analytics/route.ts');
+  const output = ts.transpileModule(readFileSync(path, 'utf8'), {
+    fileName: path,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  let file;
+  const route = {};
+  new Function('require', 'exports', output)((id) => {
+    if (id === 'node:fs/promises')
+      return {
+        readFile: async () => {
+          if (file === undefined) throw new Error('missing');
+          return file;
+        },
+      };
+    if (id === '@/lib/call-analytics') return require('../lib/call-analytics.ts');
+    return require(id);
+  }, route);
+  for (const invalid of [undefined, '{', '{}']) {
+    file = invalid;
+    const response = await route.GET();
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { error: 'Analytics unavailable' });
+  }
+  const empty = require('../lib/call-analytics.ts').emptyCallAnalyticsSummary();
+  file = JSON.stringify(empty);
+  const response = await route.GET();
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), empty);
+});

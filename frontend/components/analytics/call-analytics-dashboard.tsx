@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, CheckCircle2, CircleX, RefreshCw, ShieldCheck } from 'lucide-react';
 import { Reveal } from '@/components/app/reveal';
@@ -72,36 +72,56 @@ function formatDuration(seconds: number): string {
 }
 
 export function CallAnalyticsDashboard() {
-  const [summary, setSummary] = useState<CallAnalyticsSummary | null>(null);
-  const [status, setStatus] = useState<'loading' | 'live' | 'unavailable'>('loading');
+  const [snapshot, setSnapshot] = useState<{
+    summary: CallAnalyticsSummary;
+    received: Date;
+  } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const pending = useRef<AbortController | null>(null);
 
   const refresh = useCallback(async () => {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
-      const response = await fetch('/api/analytics', { cache: 'no-store' });
+      const response = await fetch('/api/analytics', {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
       if (!response.ok) throw new Error('Analytics request failed');
-      setSummary(decodeCallAnalyticsSummary(await response.json()));
-      setStatus('live');
+      const summary = decodeCallAnalyticsSummary(await response.json());
+      if (pending.current !== controller) return;
+      setSnapshot({ summary, received: new Date() });
+      setFailed(false);
     } catch {
-      setStatus('unavailable');
+      if (pending.current === controller) setFailed(true);
+    } finally {
+      clearTimeout(timeout);
+      if (pending.current === controller) pending.current = null;
     }
   }, []);
 
   useEffect(() => {
     void refresh();
     const timer = window.setInterval(() => void refresh(), 5_000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      pending.current?.abort();
+      pending.current = null;
+    };
   }, [refresh]);
 
-  const totals = summary?.totals ?? {
-    total_calls: 0,
-    successful_calls: 0,
-    failed_calls: 0,
-    success_rate_percent: 0,
-    total_duration_seconds: 0,
-    fined_talk_seconds: 0,
-    taxed_talk_seconds: 0,
-    handoff_count: 0,
-  };
+  const summary = snapshot?.summary;
+  const totals = summary?.totals;
+  const loading = !snapshot && !failed;
+  const status = failed
+    ? snapshot
+      ? 'Stale data'
+      : 'Data temporarily unavailable'
+    : loading
+      ? 'Loading call data'
+      : 'Live call data';
 
   return (
     <main className="hero-paper-pattern min-h-svh pb-16">
@@ -118,14 +138,14 @@ export function CallAnalyticsDashboard() {
             <span
               className={cn(
                 'size-2 rounded-full',
-                status === 'live' ? 'bg-[var(--banknote-green)]' : 'bg-[var(--risk-brick)]'
+                failed
+                  ? 'bg-[var(--risk-brick)]'
+                  : loading
+                    ? 'bg-[var(--muted-ink)]'
+                    : 'bg-[var(--banknote-green)]'
               )}
             />
-            {status === 'loading'
-              ? 'Loading real call data'
-              : status === 'live'
-                ? 'Live call data'
-                : 'Data temporarily unavailable'}
+            {status}
           </div>
         </div>
       </header>
@@ -147,43 +167,75 @@ export function CallAnalyticsDashboard() {
               className="flex min-h-11 items-center justify-center gap-2 rounded-[10px] border border-[var(--ledger-blue)] bg-[var(--surface)] px-4 font-semibold text-[var(--ledger-blue)] hover:bg-[var(--blue-wash)] lg:justify-self-end"
             >
               <RefreshCw aria-hidden="true" className="size-4" />
-              Refresh now
+              {failed ? 'Retry' : 'Refresh now'}
             </button>
           </div>
         </Reveal>
 
-        <Reveal delay={0.05} className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <MetricCard label="Total calls" value={totals.total_calls} tone="blue" />
-          <MetricCard
-            label="Total duration"
-            value={totals.total_duration_seconds}
-            suffix="s"
-            tone="ink"
-          />
-          <MetricCard
-            label="FinEd speaking"
-            value={totals.fined_talk_seconds}
-            suffix="s"
-            tone="blue"
-          />
-          <MetricCard
-            label="TaxEd speaking"
-            value={totals.taxed_talk_seconds}
-            suffix="s"
-            tone="green"
-          />
-          <MetricCard label="Handoffs" value={totals.handoff_count} tone="ink" />
-          <MetricCard label="Successful calls" value={totals.successful_calls} tone="green" />
-          <MetricCard label="Failed calls" value={totals.failed_calls} tone="red" />
-          <MetricCard
-            label="Success rate"
-            value={totals.success_rate_percent}
-            suffix="%"
-            tone="ink"
-          />
-        </Reveal>
+        {failed && snapshot && (
+          <p role="status" className="mt-5 font-semibold text-[var(--risk-brick)]">
+            Showing stale data. Last successful refresh:{' '}
+            <time dateTime={snapshot.received.toISOString()}>
+              {snapshot.received.toLocaleString()}
+            </time>
+          </p>
+        )}
+        {totals ? (
+          <Reveal delay={0.05} className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <MetricCard label="Total calls" value={totals.total_calls} tone="blue" />
+            <MetricCard
+              label="Total duration"
+              value={totals.total_duration_seconds}
+              suffix="s"
+              tone="ink"
+            />
+            <MetricCard
+              label="FinEd speaking"
+              value={totals.fined_talk_seconds}
+              suffix="s"
+              tone="blue"
+            />
+            <MetricCard
+              label="TaxEd speaking"
+              value={totals.taxed_talk_seconds}
+              suffix="s"
+              tone="green"
+            />
+            <MetricCard label="Handoffs" value={totals.handoff_count} tone="ink" />
+            <MetricCard label="Successful calls" value={totals.successful_calls} tone="green" />
+            <MetricCard label="Failed calls" value={totals.failed_calls} tone="red" />
+            <MetricCard
+              label="Success rate"
+              value={totals.success_rate_percent}
+              suffix="%"
+              tone="ink"
+            />
+          </Reveal>
+        ) : loading ? (
+          <div
+            aria-busy="true"
+            aria-label="Loading call metrics"
+            role="group"
+            className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          >
+            {Array.from({ length: 8 }, (_, index) => (
+              <div
+                key={index}
+                aria-hidden="true"
+                className="h-32 rounded-[12px] border border-[var(--ledger-rule)] bg-[var(--surface)] p-5 motion-safe:animate-pulse"
+              >
+                <div className="h-3 w-24 rounded bg-[var(--soft-rule)]" />
+                <div className="mt-5 h-9 w-16 rounded bg-[var(--soft-rule)]" />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-7 text-[var(--risk-brick)]">
+            Call metrics are unavailable. Retry now or wait for the next automatic refresh.
+          </p>
+        )}
 
-        <div className="mt-7 grid gap-5 lg:grid-cols-[0.72fr_1.28fr]">
+        <div className="mt-7 grid grid-cols-1 gap-5 lg:grid-cols-[0.72fr_1.28fr]">
           <Reveal delay={0.1}>
             <aside className="rounded-[12px] border border-[var(--banknote-green)] bg-[var(--green-wash)] p-6">
               <div className="flex items-center gap-3">
@@ -191,7 +243,8 @@ export function CallAnalyticsDashboard() {
                 <h2 className="font-display text-xl font-bold">What success means</h2>
               </div>
               <p className="mt-4 leading-7 text-[var(--ledger-ink)]">
-                {summary?.success_definition ?? 'Waiting for the real analytics snapshot.'}
+                {summary?.success_definition ??
+                  (loading ? 'Loading the success definition…' : 'Success definition unavailable.')}
               </p>
               <div className="mt-6 border-t border-[rgb(31_107_79/0.25)] pt-5">
                 <p className="flex gap-2 text-sm leading-6 text-[var(--muted-ink)]">
@@ -214,7 +267,11 @@ export function CallAnalyticsDashboard() {
                 </div>
                 <span className="font-data text-xs text-[var(--muted-ink)]">Auto-refresh 5s</span>
               </div>
-              {!summary?.recent_calls.length ? (
+              {!summary ? (
+                <p className="p-6 text-[var(--muted-ink)]">
+                  {loading ? 'Loading recent calls…' : 'Recent calls unavailable.'}
+                </p>
+              ) : !summary.recent_calls.length ? (
                 <div className="grid min-h-64 place-items-center p-8 text-center">
                   <div>
                     <CircleX

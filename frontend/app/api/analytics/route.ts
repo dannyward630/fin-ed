@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { decodeCallAnalyticsSummary, emptyCallAnalyticsSummary } from '@/lib/call-analytics';
+import { decodeCallAnalyticsSummary } from '@/lib/call-analytics';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -17,8 +17,9 @@ export async function GET() {
       headers: { 'Cache-Control': 'no-store' },
     });
   } catch {
-    return NextResponse.json(emptyCallAnalyticsSummary(), {
-      headers: { 'Cache-Control': 'no-store' },
-    });
+    return NextResponse.json(
+      { error: 'Analytics unavailable' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } }
+    );
   }
 }
